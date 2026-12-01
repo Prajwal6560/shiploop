@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ShipLoop: feedback to roadmap</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#16181d;--mut:#626a78;--line:#e2e5ea;--acc:#4f46e5}
+@media (prefers-color-scheme:dark){:root{--bg:#111318;--card:#1a1d24;--fg:#eceef2;--mut:#9aa2b1;--line:#2c313b;--acc:#8b85ff}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:1100px;margin:auto;padding:24px 16px}
+h1{margin:0}p.sub{margin:4px 0 20px;color:var(--mut)}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+button{cursor:pointer}button.primary,button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+nav,.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+form{display:grid;grid-template-columns:2fr 3fr auto;gap:8px;margin-bottom:16px}
+.board{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;align-items:start}
+.col h2{font-size:13px;text-transform:uppercase;color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;overflow-wrap:anywhere}
+.card h3{margin:0 0 4px;font-size:15px}.card p{margin:0 0 8px;color:var(--mut)}
+.row{display:flex;justify-content:space-between;gap:6px;align-items:center;margin-top:6px}
+.score{font-weight:700;color:var(--acc)}
+.rice{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:8px}
+.rice label{font-size:11px;color:var(--mut)}.rice input,.rice select{width:100%;padding:4px}
+.stat{display:grid;grid-template-columns:180px 1fr 40px;gap:10px;align-items:center;margin:10px 0}
+.track{height:14px;background:var(--line);border-radius:7px;overflow:hidden}.fill{height:100%;background:var(--acc)}
+.empty{color:var(--mut);font-size:13px}
+@media(max-width:760px){.board,form{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1>ShipLoop</h1>
+<p class="sub">Collect feedback, score it with RICE, and ship what matters. Demo data; changes stay in your browser.</p>
+<nav>
+  <button id="tabBoard" aria-pressed="true">Roadmap</button>
+  <button id="tabStats" aria-pressed="false">Usage insights</button>
+</nav>
+<section id="board">
+  <form id="add">
+    <input id="title" placeholder="What is the problem?" required maxlength="80" aria-label="Title">
+    <input id="detail" placeholder="Who has it, and when?" maxlength="200" aria-label="Detail">
+    <button class="primary">Add feedback</button>
+  </form>
+  <div class="bar">
+    <input id="search" placeholder="Search" aria-label="Search">
+    <button id="export">Export CSV</button>
+    <button id="reset">Reset demo</button>
+  </div>
+  <div class="board" id="cols"></div>
+</section>
+<section id="stats" hidden></section>
+</main>
+<script>
+const KEY='shiploop.v1', STATUS=['Inbox','Planned','Building','Shipped'];
+const EVENTS={visit:'Opened the app',add:'Added feedback',vote:'Voted',score:'Edited a score',move:'Moved a card'};
+const item=(title,detail,status,votes,reach,impact,confidence,effort)=>({id:Date.now().toString(36)+Math.random().toString(36).slice(2),title,detail,status,votes,reach,impact,confidence,effort});
+const seed=()=>({events:{},items:[
+  item('Dark mode','Night-time users find the screen too bright','Shipped',12,400,1,100,1),
+  item('Offline support','Commuters lose work without signal','Planned',9,300,2,80,4),
+  item('Weekly email summary','Users forget to come back','Inbox',5,500,1,50,2),
+  item('Google sign-in','New users drop off at password setup','Building',14,600,2,80,2)]});
+let state;
+try{state=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!state||!Array.isArray(state.items))state=seed();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}};
+const track=n=>{state.events[n]=(state.events[n]||0)+1;save()};
+// RICE = reach * impact * confidence / effort
+const rice=i=>Math.round(i.reach*i.impact*(i.confidence/100)/Math.max(i.effort,0.5));
+const $=id=>document.getElementById(id);
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+
+function card(i){
+  const vote=el('button',{textContent:'▲ '+i.votes,onclick:()=>{i.votes++;track('vote');render()}});
+  vote.setAttribute('aria-label','Upvote '+i.title);
+  const status=el('select',{onchange:e=>{i.status=e.target.value;track('move');render()}},...STATUS.map(s=>el('option',{textContent:s})));
+  status.value=i.status;status.setAttribute('aria-label','Status');
+  const fields=[['reach','Reach'],['impact','Impact'],['confidence','Conf %'],['effort','Effort']].map(([k,label])=>{
+    const max={reach:1000000,impact:3,confidence:100,effort:100}[k], min=k==='effort'||k==='impact'?0.5:0;
+    const input=el('input',{type:'number',value:i[k],min,max,step:'any',onchange:e=>{
+      const v=parseFloat(e.target.value);
+      if(Number.isFinite(v)){i[k]=Math.min(max,Math.max(min,v));track('score')}
+      render()}});
+    return el('label',{},label,input)});
+  return el('article',{className:'card'},
+    el('h3',{textContent:i.title}),el('p',{textContent:i.detail}),
+    el('div',{className:'row'},el('span',{className:'score',textContent:'RICE '+rice(i)}),vote),
+    el('div',{className:'rice'},...fields),
+    el('div',{className:'row'},status,el('button',{textContent:'Delete',onclick:()=>{if(confirm('Delete this item?')){state.items=state.items.filter(x=>x!==i);save();render()}}})));
+}
+function render(){
+  const q=$('search').value.toLowerCase();
+  $('cols').replaceChildren(...STATUS.map(s=>{
+    const list=state.items.filter(i=>i.status===s&&(i.title+' '+i.detail).toLowerCase().includes(q)).sort((a,b)=>rice(b)-rice(a)||b.votes-a.votes);
+    return el('div',{className:'col'},el('h2',{textContent:s+' ('+list.length+')'}),...(list.length?list.map(card):[el('div',{className:'empty',textContent:'Nothing here yet'})]));
+  }));
+  const max=Math.max(1,...Object.keys(EVENTS).map(k=>state.events[k]||0));
+  $('stats').replaceChildren(el('p',{className:'sub',textContent:'Events recorded in this browser only.'}),...Object.entries(EVENTS).map(([k,label])=>{
+    const n=state.events[k]||0, fill=el('div',{className:'fill'});fill.style.width=(n/max*100)+'%';
+    return el('div',{className:'stat'},el('span',{textContent:label}),el('div',{className:'track'},fill),el('strong',{textContent:n}));
+  }));
+}
+$('add').onsubmit=e=>{e.preventDefault();const t=$('title').value.trim();if(!t)return;
+  state.items.push(item(t,$('detail').value.trim(),'Inbox',1,100,1,50,1));e.target.reset();track('add');render()};
+$('search').oninput=render;
+$('reset').onclick=()=>{if(confirm('Replace your data with the demo data?')){state=seed();save();render()}};
+$('export').onclick=()=>{
+  // prefix formula characters so spreadsheets treat user text as text
+  const cell=v=>'"'+String(v).replace(/^[=+\-@\t\r]/,"'$&").replace(/"/g,'""')+'"';
+  const rows=[['title','detail','status','votes','rice'],...state.items.map(i=>[i.title,i.detail,i.status,i.votes,rice(i)])];
+  const a=el('a',{href:URL.createObjectURL(new Blob([rows.map(r=>r.map(cell).join(',')).join('\n')],{type:'text/csv'})),download:'roadmap.csv'});
+  a.click();URL.revokeObjectURL(a.href)};
+for(const [btn,view] of [['tabBoard','board'],['tabStats','stats']])$(btn).onclick=()=>{
+  for(const [b,v] of [['tabBoard','board'],['tabStats','stats']]){$(v).hidden=v!==view;$(b).setAttribute('aria-pressed',v===view)}};
+track('visit');render();
+</script>
+</body>
+</html>

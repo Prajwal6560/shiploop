@@ -2,7 +2,7 @@
 
 A lightweight feedback-to-roadmap board for small teams and student projects.
 
-**Live demo:** _add your URL here_
+**Live demo:** https://prajwal6560.github.io/shiploop/
 
 ## Problem
 Small teams collect feature requests in chats and notes, then build whatever was mentioned last.
